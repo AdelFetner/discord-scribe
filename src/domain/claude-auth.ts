@@ -34,6 +34,9 @@ export function resolveClaudeAuth(env: Env): { auth: ClaudeAuth; problem?: strin
 export function buildClaudeEnv(base: Env, auth: ClaudeAuth): Env {
   const env: Env = { ...base };
   for (const name of STRIPPED) delete env[name];
+  // `claude -p` expands "@path" in its input into the file's contents, even with no tools. What it reads here comes
+  // from whoever speaks, adds a note or asks, so that expansion must stay off.
+  env.CLAUDE_CODE_DISABLE_ATTACHMENTS = '1';
   if (auth.mode !== 'cli') env[SECRET_VARIABLE[auth.mode]] = auth.secret;
   return env;
 }

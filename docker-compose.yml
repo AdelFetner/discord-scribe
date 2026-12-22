@@ -5,6 +5,7 @@ services:
     environment:
       WHISPER_BIN: whisper-cli
       CLAUDE_BIN: claude
+      TZ: ${TZ:-America/Argentina/Buenos_Aires}
     volumes:
       - models:/app/models
       - ./recordings:/app/recordings

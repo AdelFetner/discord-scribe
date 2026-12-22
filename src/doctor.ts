@@ -1,7 +1,7 @@
 // `npm run doctor`: checks everything the bot needs before the first meeting, without joining any call.
 import 'dotenv/config';
-import { existsSync, mkdirSync } from 'node:fs';
-import { resolve } from 'node:path';
+import { existsSync, mkdirSync, rmSync, writeFileSync } from 'node:fs';
+import { join, resolve } from 'node:path';
 import { buildClaudeArgs } from './adapters/claude-cli-summarizer.js';
 import { runProcess } from './adapters/run-process.js';
 import { buildClaudeEnv } from './domain/claude-auth.js';
@@ -39,9 +39,18 @@ async function main(): Promise<void> {
   report(existsSync(resolve(config.whisperModel)), 'Modelo de Whisper', config.whisperModel);
   report(existsSync(resolve(config.whisperVadModel)), 'Modelo de detección de voz', config.whisperVadModel);
 
-  if (config.summaryEnabled) {
-    const cwd = resolve(config.recordingsDir);
+  const cwd = resolve(config.recordingsDir);
+  try {
     mkdirSync(cwd, { recursive: true });
+    const probe = join(cwd, '.doctor');
+    writeFileSync(probe, '');
+    rmSync(probe);
+    report(true, 'Carpeta de grabaciones', cwd);
+  } catch (e) {
+    report(false, 'Carpeta de grabaciones', (e as Error).message);
+  }
+
+  if (config.summaryEnabled) {
     try {
       const run = await runProcess(config.claudeBin, buildClaudeArgs({ prompt: 'Respondé solo: listo', model: config.claudeModel, maxBudgetUsd: config.claudeAuth.mode === 'api-key' ? config.claudeMaxBudgetUsd : undefined }), {
         cwd,

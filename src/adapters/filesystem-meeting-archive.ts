@@ -31,7 +31,8 @@ export class FilesystemMeetingArchive implements MeetingArchive {
       .sort((a, b) => Date.parse(b.meta.startedAt) - Date.parse(a.meta.startedAt));
     for (const { dir, meta } of mine) {
       const transcript = await readText(join(dir, 'transcript.md'));
-      if (transcript === undefined) continue;
+      // A recording where nobody spoke only has a header: it must not hide the last real meeting.
+      if (transcript === undefined || !/^\[\d/m.test(transcript)) continue;
       return { channelName: meta.channelName, startedAt: new Date(meta.startedAt), transcript, summary: await readText(join(dir, 'summary.md')) };
     }
     return undefined;

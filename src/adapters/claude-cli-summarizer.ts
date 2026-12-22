@@ -3,8 +3,16 @@ import { buildClaudeEnv, type ClaudeAuth } from '../domain/claude-auth.js';
 import { formatDateTime } from '../domain/naming.js';
 import { runProcess } from './run-process.js';
 
+/** Keeps the prompt under cmd.exe's command line limit when `claude` is an npm shim on Windows. */
+const GLOSSARY_MAX_LENGTH = 2000;
+
 const glossary = (vocabulary: string[]) =>
-  vocabulary.length > 0 ? [`Vocabulario del equipo (así se escriben estas palabras): ${vocabulary.join(', ')}.`] : [];
+  vocabulary.length > 0
+    ? [`Vocabulario del equipo (así se escriben estas palabras): ${vocabulary.join(', ').slice(0, GLOSSARY_MAX_LENGTH)}.`]
+    : [];
+
+/** Second layer against "@path" expansion (see buildClaudeEnv): a zero-width space after every @. */
+export const defuseMentions = (text: string) => text.replaceAll('@', '@\u200b');
 
 const RIOPLATENSE = [
   'El equipo habla español rioplatense, con voseo ("tenés", "fijate", "mandame") y muchas palabras técnicas en inglés.',
@@ -88,7 +96,7 @@ export class ClaudeCliSummarizer implements Summarizer, Assistant {
   private async run(prompt: string, stdin: string): Promise<string> {
     const { bin, cwd, auth, model, maxBudgetUsd, timeoutMs = 10 * 60 * 1000 } = this.opts;
     const args = buildClaudeArgs({ prompt, model, maxBudgetUsd: auth.mode === 'api-key' ? maxBudgetUsd : undefined });
-    const run = await runProcess(bin, args, { stdin, cwd, timeoutMs, env: buildClaudeEnv(process.env, auth) });
+    const run = await runProcess(bin, args, { stdin: defuseMentions(stdin), cwd, timeoutMs, env: buildClaudeEnv(process.env, auth) });
     if (run.code !== 0) throw new Error(`claude exited with code ${run.code}: ${(run.stderr || run.stdout).trim().slice(-500)}`);
     const out = run.stdout.trim();
     if (out === '') throw new Error('claude returned an empty answer');

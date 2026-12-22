@@ -26,15 +26,21 @@ describe('resolveClaudeAuth', () => {
 });
 
 describe('buildClaudeEnv', () => {
+  it('always turns off @file expansion, which would read files named in a question or a note', () => {
+    for (const auth of [{ mode: 'cli' }, { mode: 'api-key', secret: 'k' }, { mode: 'subscription', secret: 't' }] as const) {
+      expect(buildClaudeEnv({ CLAUDE_CODE_DISABLE_ATTACHMENTS: '0' }, auth).CLAUDE_CODE_DISABLE_ATTACHMENTS).toBe('1');
+    }
+  });
+
   const dirty = { PATH: '/bin', ...KEY, ...TOKEN, ANTHROPIC_AUTH_TOKEN: 'bearer', DISCORD_TOKEN: 'discord' };
 
   it('passes only the API key in api-key mode', () => {
-    expect(buildClaudeEnv(dirty, { mode: 'api-key', secret: 'sk-ant-key' })).toEqual({ PATH: '/bin', ANTHROPIC_API_KEY: 'sk-ant-key' });
+    expect(buildClaudeEnv(dirty, { mode: 'api-key', secret: 'sk-ant-key' })).toEqual({ PATH: '/bin', CLAUDE_CODE_DISABLE_ATTACHMENTS: '1', ANTHROPIC_API_KEY: 'sk-ant-key' });
   });
   it('passes only the OAuth token in subscription mode, so a stray API key cannot take over', () => {
-    expect(buildClaudeEnv(dirty, { mode: 'subscription', secret: 'sk-ant-oat-token' })).toEqual({ PATH: '/bin', CLAUDE_CODE_OAUTH_TOKEN: 'sk-ant-oat-token' });
+    expect(buildClaudeEnv(dirty, { mode: 'subscription', secret: 'sk-ant-oat-token' })).toEqual({ PATH: '/bin', CLAUDE_CODE_DISABLE_ATTACHMENTS: '1', CLAUDE_CODE_OAUTH_TOKEN: 'sk-ant-oat-token' });
   });
   it('passes no credential variable in cli mode', () => {
-    expect(buildClaudeEnv(dirty, { mode: 'cli' })).toEqual({ PATH: '/bin' });
+    expect(buildClaudeEnv(dirty, { mode: 'cli' })).toEqual({ PATH: '/bin', CLAUDE_CODE_DISABLE_ATTACHMENTS: '1' });
   });
 });

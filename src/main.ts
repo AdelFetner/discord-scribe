@@ -1,5 +1,5 @@
 import 'dotenv/config';
-import { existsSync, mkdirSync, readFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, statSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { processRecording } from './app/process-recording.js';
 import { ClaudeCliSummarizer } from './adapters/claude-cli-summarizer.js';
@@ -36,7 +36,7 @@ const recordingsDir = resolve(config.recordingsDir);
 mkdirSync(recordingsDir, { recursive: true });
 
 const vocabularyFile = resolve(config.vocabularyFile);
-const vocabulary = [...config.vocabulary, ...(existsSync(vocabularyFile) ? parseVocabulary(readFileSync(vocabularyFile, 'utf8')) : [])];
+const vocabulary = [...config.vocabulary, ...(statSync(vocabularyFile, { throwIfNoEntry: false })?.isFile() ? parseVocabulary(readFileSync(vocabularyFile, 'utf8')) : [])];
 
 // Run claude from the recordings dir so it never picks up a project's instructions.
 const claude = config.summaryEnabled

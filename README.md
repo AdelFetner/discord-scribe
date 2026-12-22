@@ -36,7 +36,8 @@ Se elige con `CLAUDE_AUTH` en el `.env`.
 - Ojo con `subscription`: Anthropic [no permite](https://code.claude.com/docs/en/legal-and-compliance) que otras
   personas usen las credenciales de tu plan y puede tomar medidas sin aviso. Para un bot que usa todo el equipo va la
   API key.
-- Claude corre sin herramientas y sin servidores MCP. Lo que se diga en una reunión solo puede convertirse en texto.
+- Claude corre sin herramientas, sin servidores MCP y sin expandir menciones `@archivo`, así que lo que se diga o se
+  pregunte no puede hacerle leer archivos del equipo.
 
 ## Voseo y palabras del equipo
 
@@ -89,6 +90,7 @@ Trae Node, Claude Code y whisper.cpp compilado para CPU. Sirve con `CLAUDE_AUTH=
 
 ```sh
 cp .env.example .env && cp vocabulario.example.txt vocabulario.txt    # y completá el .env
+mkdir -p recordings && sudo chown 1000:1000 recordings                # en Linux: el bot corre con el usuario 1000
 docker compose build
 docker compose run --rm bot npm run download-models -- --turbo
 # en .env: WHISPER_MODEL=models/ggml-large-v3-turbo.bin
