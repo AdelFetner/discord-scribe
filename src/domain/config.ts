@@ -20,8 +20,6 @@ export interface Config {
   claudeBin: string;
   claudeModel?: string | undefined;
   claudeAuth: ClaudeAuth;
-  /** Spend cap per `claude` call in API key mode. */
-  claudeMaxBudgetUsd: number;
   /** Inline team words; the vocabulary file adds to these. */
   vocabulary: string[];
   vocabularyFile: string;
@@ -47,7 +45,6 @@ type Env = Record<string, string | undefined>;
 
 /** Beam size (and best-of) for whisper decoding; higher is slower but more accurate. */
 const DEFAULT_WHISPER_BEAM_SIZE = 8;
-const DEFAULT_MAX_BUDGET_USD = 1;
 const SNOWFLAKE = /^\d{15,25}$/;
 
 function read(env: Env, key: string): string | undefined {
@@ -95,10 +92,6 @@ export function loadConfig(env: Env): Config {
   const { auth: claudeAuth, problem: authProblem } = resolveClaudeAuth(env);
   if (authProblem && summaryEnabled) problems.push(authProblem);
 
-  const budgetRaw = read(env, 'CLAUDE_MAX_BUDGET_USD');
-  const claudeMaxBudgetUsd = budgetRaw === undefined ? DEFAULT_MAX_BUDGET_USD : Number(budgetRaw);
-  if (!Number.isFinite(claudeMaxBudgetUsd) || claudeMaxBudgetUsd <= 0) problems.push('CLAUDE_MAX_BUDGET_USD must be a positive number');
-
   if (problems.length > 0) throw new ConfigError(problems);
 
   return {
@@ -117,7 +110,6 @@ export function loadConfig(env: Env): Config {
     claudeBin: read(env, 'CLAUDE_BIN') ?? 'claude',
     claudeModel: read(env, 'CLAUDE_MODEL'),
     claudeAuth,
-    claudeMaxBudgetUsd,
     vocabulary: parseVocabulary(env.WHISPER_VOCABULARY ?? ''),
     vocabularyFile: read(env, 'VOCABULARY_FILE') ?? 'vocabulario.txt',
     botName: read(env, 'BOT_NAME') ?? 'bot',

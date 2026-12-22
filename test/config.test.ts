@@ -21,7 +21,6 @@ describe('loadConfig', () => {
       claudeBin: 'claude',
       claudeModel: undefined,
       claudeAuth: { mode: 'cli' },
-      claudeMaxBudgetUsd: 1,
       vocabulary: [],
       vocabularyFile: 'vocabulario.txt',
       botName: 'bot',
@@ -102,12 +101,6 @@ describe('loadConfig', () => {
 
   it('does not require a credential when the summary is disabled', () => {
     expect(loadConfig({ ...base, CLAUDE_AUTH: 'api-key', SUMMARY_ENABLED: 'false' }).summaryEnabled).toBe(false);
-  });
-
-  it('reads the spend cap per call and rejects invalid values', () => {
-    expect(loadConfig({ ...base, CLAUDE_MAX_BUDGET_USD: '0.25' }).claudeMaxBudgetUsd).toBe(0.25);
-    expect(() => loadConfig({ ...base, CLAUDE_MAX_BUDGET_USD: '0' })).toThrow(/CLAUDE_MAX_BUDGET_USD/);
-    expect(() => loadConfig({ ...base, CLAUDE_MAX_BUDGET_USD: 'mucho' })).toThrow(/CLAUDE_MAX_BUDGET_USD/);
   });
 
   it('reads the inline vocabulary and the name the bot answers to', () => {

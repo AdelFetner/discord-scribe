@@ -2,9 +2,8 @@
 import 'dotenv/config';
 import { existsSync, mkdirSync, rmSync, writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
-import { buildClaudeArgs } from './adapters/claude-cli-summarizer.js';
+import { createClaude } from './adapters/create-claude.js';
 import { runProcess } from './adapters/run-process.js';
-import { buildClaudeEnv } from './domain/claude-auth.js';
 import { ConfigError, loadConfig } from './domain/config.js';
 import { inviteUrl } from './domain/invite.js';
 
@@ -52,12 +51,9 @@ async function main(): Promise<void> {
 
   if (config.summaryEnabled) {
     try {
-      const run = await runProcess(config.claudeBin, buildClaudeArgs({ prompt: 'Respondé solo: listo', model: config.claudeModel, maxBudgetUsd: config.claudeAuth.mode === 'api-key' ? config.claudeMaxBudgetUsd : undefined }), {
-        cwd,
-        timeoutMs: 120_000,
-        env: buildClaudeEnv(process.env, config.claudeAuth)
-      });
-      report(run.code === 0, `Claude (modo ${config.claudeAuth.mode})`, (run.stdout || run.stderr).trim().slice(-200));
+      const meeting = { channelName: 'doctor', startedAt: new Date(), transcript: '[00:00] **Doctor**: esto es una prueba', summary: undefined };
+      const reply = await createClaude(config, [], cwd).answer('Respondé solo: listo', meeting);
+      report(true, `Claude (modo ${config.claudeAuth.mode})`, reply.slice(-200));
     } catch (e) {
       report(false, `Claude (modo ${config.claudeAuth.mode})`, (e as Error).message);
     }

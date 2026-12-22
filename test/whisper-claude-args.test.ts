@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { buildWhisperArgs } from '../src/adapters/whisper-cli-transcriber.js';
-import { buildAnswerPrompt, buildClaudeArgs, buildSummaryPrompt, defuseMentions } from '../src/adapters/claude-cli-summarizer.js';
+import { buildClaudeArgs, defuseMentions } from '../src/adapters/claude-cli-summarizer.js';
+import { buildAnswerPrompt, buildSummaryPrompt } from '../src/adapters/claude-prompts.js';
 
 describe('buildWhisperArgs', () => {
   it('builds a JSON-output invocation with VAD', () => {
@@ -52,16 +53,14 @@ describe('buildClaudeArgs', () => {
     expect(args[args.indexOf('--setting-sources') + 1]).toBe('');
     expect(args[args.length - 1]).toBe('p');
   });
-  it('pins the model and the spend cap before the prompt when given', () => {
-    const args = buildClaudeArgs({ prompt: 'p', model: 'sonnet', maxBudgetUsd: 0.5 });
+  it('pins the model before the prompt when given', () => {
+    const args = buildClaudeArgs({ prompt: 'p', model: 'sonnet' });
     expect(args[args.indexOf('--model') + 1]).toBe('sonnet');
-    expect(args[args.indexOf('--max-budget-usd') + 1]).toBe('0.5');
     expect(args[args.length - 1]).toBe('p');
   });
-  it('omits --model and the cap when undefined or blank', () => {
+  it('omits --model when undefined or blank', () => {
     const args = buildClaudeArgs({ prompt: 'p', model: '  ' });
     expect(args).not.toContain('--model');
-    expect(args).not.toContain('--max-budget-usd');
   });
 });
 

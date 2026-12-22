@@ -18,6 +18,7 @@
     "node": ">=22"
   },
   "dependencies": {
+    "@anthropic-ai/sdk": "^1.24.0",
     "@discordjs/opus": "^0.10.0",
     "@projectdysnomia/dysnomia": "github:projectdysnomia/dysnomia#00d8982d81d365c2cdb2ef5dac59af07977a65d7",
     "@snazzah/davey": "^0.1.12",

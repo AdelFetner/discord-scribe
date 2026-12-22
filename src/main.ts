@@ -2,7 +2,7 @@ import 'dotenv/config';
 import { existsSync, mkdirSync, readFileSync, statSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { processRecording } from './app/process-recording.js';
-import { ClaudeCliSummarizer } from './adapters/claude-cli-summarizer.js';
+import { createClaude } from './adapters/create-claude.js';
 import { DiscordBot } from './adapters/discord/discord-bot.js';
 import { DiscordChatNotifier } from './adapters/discord/discord-chat-notifier.js';
 import { FilesystemMeetingArchive } from './adapters/filesystem-meeting-archive.js';
@@ -38,18 +38,8 @@ mkdirSync(recordingsDir, { recursive: true });
 const vocabularyFile = resolve(config.vocabularyFile);
 const vocabulary = [...config.vocabulary, ...(statSync(vocabularyFile, { throwIfNoEntry: false })?.isFile() ? parseVocabulary(readFileSync(vocabularyFile, 'utf8')) : [])];
 
-// Run claude from the recordings dir so it never picks up a project's instructions.
-const claude = config.summaryEnabled
-  ? new ClaudeCliSummarizer({
-      bin: config.claudeBin,
-      cwd: recordingsDir,
-      auth: config.claudeAuth,
-      model: config.claudeModel,
-      maxBudgetUsd: config.claudeMaxBudgetUsd,
-      vocabulary,
-      botName: config.botName
-    })
-  : undefined;
+// The CLI runs from the recordings dir so it never picks up a project's instructions.
+const claude = config.summaryEnabled ? createClaude(config, vocabulary, recordingsDir) : undefined;
 if (claude) log(`Claude authentication: ${config.claudeAuth.mode}; vocabulary: ${vocabulary.length} term(s)`);
 
 const bot = new DiscordBot({

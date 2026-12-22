@@ -30,14 +30,15 @@ Se elige con `CLAUDE_AUTH` en el `.env`.
 | `subscription` | `CLAUDE_CODE_OAUTH_TOKEN` (`claude setup-token`) | Los límites de la suscripción de quien generó el token | Uso de esa persona |
 | `cli` | ninguna | El login de `claude` que ya tenga la máquina | Probar en tu compu |
 
-- El bot le pasa a `claude` **una sola** credencial. Si tenés la API key y el token cargados, manda el modo que
-  elegiste (Claude Code solo, usaría la API key).
-- En modo `api-key` cada llamada tiene un tope de gasto (`CLAUDE_MAX_BUDGET_USD`, 1 dólar por defecto).
+- En modo `api-key` el bot llama directo a la API. Los créditos incluidos en la suscripción cubren esas llamadas; con
+  la misma key, `claude -p` nos respondió "Credit balance is too low".
+- En los otros dos modos pasa por `claude`, con **una sola** credencial: si tenés la API key y el token cargados, manda
+  el modo que elegiste.
 - Ojo con `subscription`: Anthropic [no permite](https://code.claude.com/docs/en/legal-and-compliance) que otras
   personas usen las credenciales de tu plan y puede tomar medidas sin aviso. Para un bot que usa todo el equipo va la
   API key.
-- Claude corre sin herramientas, sin servidores MCP y sin expandir menciones `@archivo`, así que lo que se diga o se
-  pregunte no puede hacerle leer archivos del equipo.
+- Claude no tiene herramientas. Cuando pasa por `claude`, además va sin servidores MCP y sin expandir menciones
+  `@archivo`, así que lo que se diga o se pregunte no puede hacerle leer archivos del equipo.
 
 ## Voseo y palabras del equipo
 
@@ -49,7 +50,7 @@ Se elige con `CLAUDE_AUTH` en el `.env`.
 
 ## Instalación
 
-Necesitás Node 22 o más, git, `whisper-cli` y, para resumir,
+Necesitás Node 22 o más, git y `whisper-cli`. Para los modos `subscription` y `cli` también
 [Claude Code](https://code.claude.com/docs) (`claude`).
 
 ```sh
