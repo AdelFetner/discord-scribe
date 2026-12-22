@@ -65,4 +65,5 @@ async function main(): Promise<void> {
 }
 
 await main();
-process.exit(failures === 0 ? 0 : 1);
+// Not process.exit(): on Windows it can crash Node while the HTTP connections are still closing.
+process.exitCode = failures === 0 ? 0 : 1;
