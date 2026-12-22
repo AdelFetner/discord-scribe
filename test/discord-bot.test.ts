@@ -274,6 +274,14 @@ describe('access control', () => {
     expect(s.client.leaveGuild.mock.calls).toEqual([['intruder']]);
   });
 
+  it('registers the commands when added to an allowed guild while already running', async () => {
+    const s = setup();
+    s.client.emit('guildCreate', { id: 'intruder', name: 'Other' });
+    s.client.emit('guildCreate', { id: GUILD, name: 'Guild' });
+    await tick();
+    expect(s.client.bulkEditGuildCommands.mock.calls.map((c) => (c as unknown[])[0])).toEqual([GUILD]);
+  });
+
   it('answers with an ephemeral message and does nothing for a non-allowed guild', async () => {
     const s = setup();
     const x = fakeInteraction({ guildId: 'intruder' });

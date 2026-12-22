@@ -141,7 +141,7 @@ recordings/2026-12-22_1500-general/
 
 ## Si algo no anda
 
-- **Los comandos no aparecen:** fijate que el log diga `Registered slash commands` y que el ID del servidor esté bien.
+- **Los comandos no aparecen:** fijate que el log diga `Registered slash commands in guild ...` y que el ID del servidor esté bien.
 - **El bot se va solo del servidor:** ese ID no está en `ALLOWED_GUILD_IDS`.
 - **La transcripción sale llena de "Gracias.":** falta el modelo detector de voz, corré `npm run download-models`.
 - **No hay resumen:** `npm run doctor` te dice si el problema es la credencial.

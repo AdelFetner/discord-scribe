@@ -142,7 +142,7 @@ export class DiscordBot {
     this.client.on('interactionCreate', (interaction) => {
       if (interaction instanceof CommandInteraction) void this.handleCommand(interaction);
     });
-    this.client.on('guildCreate', (guild) => void this.leaveIfNotAllowed(guild.id));
+    this.client.on('guildCreate', (guild) => void this.onGuildJoin(guild.id));
     const voiceChanged = (_member: Member, channel: AnyVoiceChannel, old?: AnyVoiceChannel) => {
       for (const c of [channel, old]) if (c) this.recordings.get(c.guild.id)?.checkEmpty();
     };
@@ -158,12 +158,26 @@ export class DiscordBot {
     try {
       // Commands are registered per allowed guild only; clear any global ones left by an older run.
       await this.client.bulkEditCommands([]);
-      for (const guildId of allowedGuildIds) await this.client.bulkEditGuildCommands(guildId, COMMANDS);
-      log(`Registered slash commands in ${allowedGuildIds.length} guild(s)`);
     } catch (e) {
-      log('Failed to register slash commands', e);
+      log('Failed to clear global slash commands', e);
     }
+    // One at a time and independently: a server the bot has not been added to yet must not block the others.
+    for (const guildId of allowedGuildIds) await this.registerCommands(guildId);
     await this.clearStaleIndicators();
+  }
+
+  private async onGuildJoin(guildId: string): Promise<void> {
+    if (isGuildAllowed(this.opts.allowedGuildIds, guildId)) await this.registerCommands(guildId);
+    else await this.leaveIfNotAllowed(guildId);
+  }
+
+  private async registerCommands(guildId: string): Promise<void> {
+    try {
+      await this.client.bulkEditGuildCommands(guildId, COMMANDS);
+      this.opts.log(`Registered slash commands in guild ${guildId}`);
+    } catch (e) {
+      this.opts.log(`Failed to register slash commands in guild ${guildId} (is the bot added to it?)`, e);
+    }
   }
 
   private async leaveIfNotAllowed(guildId: string): Promise<void> {
