@@ -8,6 +8,9 @@ import {
   type Member
 } from '@projectdysnomia/dysnomia';
 import type { ProcessRecordingInput } from '../../app/process-recording.js';
+import type { Assistant, MeetingArchive } from '../../app/ports.js';
+import { splitMessage } from '../../domain/discord-text.js';
+import { formatDateTime } from '../../domain/naming.js';
 import { guildsToLeave, isGuildAllowed } from '../../domain/access.js';
 import { staleIndicatorFix } from '../../domain/nickname.js';
 import { uniqueSpeakerNames } from '../../domain/speaker-names.js';
@@ -16,7 +19,7 @@ import type { FinishedTrack } from '../../app/session-recorder.js';
 import { killRunningProcesses } from '../run-process.js';
 import { ActiveRecording, type ActiveRecordingOptions } from './active-recording.js';
 import { stopMessage, type StopReason } from './stop-reason.js';
-import { COMMANDS, NOTE_COMMAND, NOTE_OPTION, RECORD_COMMAND, STOP_COMMAND } from './commands.js';
+import { ASK_COMMAND, ASK_OPTION, COMMANDS, NOTE_COMMAND, NOTE_OPTION, RECORD_COMMAND, STOP_COMMAND } from './commands.js';
 
 /** Discord message flag EPHEMERAL (1 << 6): only the invoking user sees the reply. */
 const EPHEMERAL_FLAG = 64;
@@ -40,6 +43,12 @@ export interface RecordingHandle {
 
 export type RecordingParams = ActiveRecordingOptions;
 
+/** What `/preguntar` needs; absent when summaries are disabled. */
+export interface MeetingQa {
+  archive: MeetingArchive;
+  assistant: Assistant;
+}
+
 export interface DiscordBotOptions {
   token: string;
   /** The only servers the bot serves; it leaves any other and never registers global commands. */
@@ -48,6 +57,7 @@ export interface DiscordBotOptions {
   /** Builds the "process a finished recording" function once the client exists (the notifier needs it). */
   createProcessor: (client: Client) => (input: ProcessRecordingInput) => Promise<unknown>;
   log: (message: string, error?: unknown) => void;
+  meetings?: MeetingQa | undefined;
   /** Test seams: an already-built client, a recording factory, the shutdown bound and the child killer. */
   client?: Client;
   createRecording?: (params: RecordingParams) => RecordingHandle;
@@ -69,6 +79,11 @@ export function clientOptions(): ConstructorParameters<typeof Client>[1] {
   };
 }
 
+function textOption(interaction: CommandInteraction, name: string): string {
+  const option = interaction.data.options?.find((o) => o.name === name) as { value?: unknown } | undefined;
+  return typeof option?.value === 'string' ? option.value.trim() : '';
+}
+
 function displayName(member: Member): string {
   return member.nick ?? member.globalName ?? member.username;
 }
@@ -79,6 +94,7 @@ export class DiscordBot {
   private readonly starting = new Set<string>();
   /** Auto-stop reasons that fired while the recording was still starting (not yet registered). */
   private readonly pendingStops = new Map<string, StopReason>();
+  private readonly answering = new Set<string>();
   private abandoned = false;
   private shuttingDown = false;
   private readonly process: (input: ProcessRecordingInput) => Promise<unknown>;
@@ -186,9 +202,10 @@ export class DiscordBot {
       if (interaction.data.name === RECORD_COMMAND) await this.handleRecord(interaction);
       else if (interaction.data.name === STOP_COMMAND) await this.handleStop(interaction);
       else if (interaction.data.name === NOTE_COMMAND) await this.handleNote(interaction);
+      else if (interaction.data.name === ASK_COMMAND) await this.handleAsk(interaction);
     } catch (e) {
       this.opts.log(`Command ${interaction.data.name} failed`, e);
-      await this.reply(interaction, 'Algo ha fallado. Inténtalo de nuevo en un momento.').catch(() => {});
+      await this.reply(interaction, 'Algo falló. Probá de nuevo en un rato.').catch(() => {});
     }
   }
 
@@ -210,13 +227,13 @@ export class DiscordBot {
     const guild = guildId ? this.client.guilds.get(guildId) : undefined;
     const userId = interaction.member?.id;
     if (!guild || !userId) return this.reply(interaction, 'Este comando solo funciona en un servidor.', true);
-    if (this.shuttingDown) return this.reply(interaction, 'El bot se está apagando y no puede empezar grabaciones nuevas. Inténtalo en unos minutos.', true);
+    if (this.shuttingDown) return this.reply(interaction, 'El bot se está apagando y no puede empezar grabaciones nuevas. Probá en unos minutos.', true);
 
     if (this.recordings.has(guild.id) || this.starting.has(guild.id)) {
-      return this.reply(interaction, 'Ya hay una grabación en curso en este servidor. Usa `/parar` para terminarla.', true);
+      return this.reply(interaction, 'Ya hay una grabación en curso en este servidor. Usá `/parar` para terminarla.', true);
     }
     const channel = this.voiceChannelOf(guild, userId);
-    if (!channel) return this.reply(interaction, 'Primero entra en un canal de voz y luego usa `/grabar`.', true);
+    if (!channel) return this.reply(interaction, 'Primero entrá a un canal de voz y después usá `/grabar`.', true);
 
     this.starting.add(guild.id);
     let rec: RecordingHandle;
@@ -236,12 +253,12 @@ export class DiscordBot {
       } catch (e) {
         this.opts.log('Could not start the recording', e);
         await rec.stop().catch(() => {});
-        return this.reply(interaction, 'No he podido unirme al canal de voz. Comprueba que tengo permiso para conectarme e inténtalo de nuevo.');
+        return this.reply(interaction, 'No pude entrar al canal de voz. Fijate que tenga permiso para conectarme y probá de nuevo.');
       }
       if (this.shuttingDown) {
         // Shutdown began while this recording was still starting: nobody would stop it, so cancel it now.
         await rec.stop().catch((e) => this.opts.log('Stopping a recording that started during shutdown failed', e));
-        return this.reply(interaction, 'El bot se está apagando, así que la grabación se ha cancelado. Inténtalo en unos minutos.');
+        return this.reply(interaction, 'El bot se está apagando, así que la grabación se canceló. Probá en unos minutos.');
       }
       this.recordings.set(guild.id, rec);
     } finally {
@@ -255,8 +272,8 @@ export class DiscordBot {
         content:
           `🔴 **Grabando** ${channel.mention}.\n` +
           'Todo lo que se diga en este canal se está grabando para transcribirlo y resumirlo. ' +
-          'El audio se procesa en un servidor propio. Si no quieres que se grabe tu voz, sal del canal.\n' +
-          'Para dejar un enlace o una nota en la transcripción, usa `/nota`. Cuando terminéis, usa `/parar`.'
+          'El audio se procesa en un equipo propio. Si no querés que se grabe tu voz, salí del canal.\n' +
+          'Para dejar un link o una nota usá `/nota`. Cuando terminen, usen `/parar`.'
       });
     } catch (e) {
       this.opts.log('Could not announce the recording', e);
@@ -288,13 +305,49 @@ export class DiscordBot {
     if (!rec) return this.reply(interaction, 'No hay ninguna grabación en curso.', true);
     const member = interaction.member;
     if (!member || !rec.channel.voiceMembers.has(member.id)) {
-      return this.reply(interaction, 'Solo quien esté en el canal de voz que se está grabando puede añadir notas.', true);
+      return this.reply(interaction, 'Solo quien esté en el canal de voz que se está grabando puede agregar notas.', true);
     }
-    const option = interaction.data.options?.find((o) => o.name === NOTE_OPTION);
-    const text = typeof (option as { value?: unknown } | undefined)?.value === 'string' ? ((option as { value: string }).value).trim() : '';
+    const text = textOption(interaction, NOTE_OPTION);
     if (text === '') return this.reply(interaction, 'La nota no puede estar vacía.', true);
     rec.addNote(displayName(member), text);
     await this.reply(interaction, '📎 Nota guardada.', true);
+  }
+
+  /** Handles `/preguntar`: only meetings from voice channels the member can see and join, answered privately. */
+  async handleAsk(interaction: CommandInteraction): Promise<void> {
+    const guildId = interaction.guild?.id;
+    const guild = guildId ? this.client.guilds.get(guildId) : undefined;
+    const member = interaction.member;
+    if (!guild || !member) return this.reply(interaction, 'Este comando solo funciona en un servidor.', true);
+    const { meetings } = this.opts;
+    if (!meetings) return this.reply(interaction, 'Las preguntas están desactivadas porque el resumen con Claude está apagado.', true);
+    const question = textOption(interaction, ASK_OPTION);
+    if (question === '') return this.reply(interaction, 'La pregunta no puede estar vacía.', true);
+    if (this.answering.has(guild.id)) return this.reply(interaction, 'Estoy respondiendo otra pregunta, probá en un ratito.', true);
+
+    const canRead = (voiceChannelId: string): boolean => {
+      const channel = guild.channels.get(voiceChannelId);
+      if (!channel) return false;
+      const permissions = channel.permissionsOf(member);
+      return permissions.has('viewChannel') && permissions.has('voiceConnect');
+    };
+
+    this.answering.add(guild.id);
+    try {
+      await interaction.defer(EPHEMERAL_FLAG);
+      const meeting = await meetings.archive.findLatest(guild.id, canRead);
+      if (!meeting) return await this.reply(interaction, 'No encontré ninguna reunión grabada en canales a los que tengas acceso.');
+      const answer = await meetings.assistant.answer(question, meeting);
+      const header = `_Sobre la reunión en #${meeting.channelName} del ${formatDateTime(meeting.startedAt)}:_`;
+      const [first, ...rest] = splitMessage(`${header}\n\n${answer}`);
+      await interaction.editOriginalMessage({ content: first! });
+      for (const content of rest) await interaction.createFollowup({ content, flags: EPHEMERAL_FLAG });
+    } catch (e) {
+      this.opts.log('Could not answer a question', e);
+      await this.reply(interaction, 'No pude responder. El detalle quedó en el log del bot.', true);
+    } finally {
+      this.answering.delete(guild.id);
+    }
   }
 
   /** Auto-stop entry point: applies the stop now, or remembers it if the recording is still starting. */
@@ -312,7 +365,7 @@ export class DiscordBot {
       this.opts.log(`Stopping the recording (${reason}) failed`, e);
       if (textChannelId) {
         await this.client
-          .createMessage(textChannelId, '⚠️ Ha fallado al detener la grabación. Si hay audio, queda guardado en disco.')
+          .createMessage(textChannelId, '⚠️ Falló al cortar la grabación. Si hay audio, queda guardado en disco.')
           .catch(() => {});
       }
     }
@@ -333,6 +386,8 @@ export class DiscordBot {
     const names = uniqueSpeakerNames(await Promise.all(tracks.map(async (t) => ({ userId: t.userId, name: await this.resolveName(guild, t.userId) }))));
     const input: ProcessRecordingInput = {
       channelName: rec.channel.name,
+      guildId: guild.id,
+      voiceChannelId: rec.channel.id,
       textChannelId: rec.textChannelId,
       startedAt: rec.startedAt,
       tracks: tracks.map((t) => ({ speaker: names.get(t.userId) ?? `Usuario ${t.userId}`, wavPath: t.wavPath })),
@@ -350,7 +405,7 @@ export class DiscordBot {
       } catch (e) {
         this.opts.log('Processing failed', e);
         await this.client
-          .createMessage(rec.textChannelId, '⚠️ Ha fallado el procesado de la grabación. El audio sigue en disco.')
+          .createMessage(rec.textChannelId, '⚠️ Falló el procesamiento de la grabación. El audio sigue en disco.')
           .catch(() => {});
       } finally {
         // Only succeeds when every track was transcribed and discarded; otherwise say where the audio is.

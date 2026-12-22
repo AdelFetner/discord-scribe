@@ -1,6 +1,7 @@
 import { readFile, rm, stat } from 'node:fs/promises';
 import type { Transcriber } from '../app/ports.js';
 import { parseWhisperJson, type Segment } from '../domain/transcript.js';
+import { buildWhisperPrompt } from '../domain/vocabulary.js';
 import { runProcess } from './run-process.js';
 
 export interface WhisperOptions {
@@ -10,6 +11,8 @@ export interface WhisperOptions {
   language: string;
   prompt: string;
   beamSize: number;
+  /** Team words appended to the prompt. */
+  vocabulary?: string[];
 }
 
 export function buildWhisperArgs(
@@ -54,12 +57,13 @@ export function whisperTimeoutMs(audioSeconds: number): number {
 export class WhisperCliTranscriber implements Transcriber {
   constructor(private readonly opts: WhisperOptions) {}
 
-  async transcribe(wavPath: string): Promise<Segment[]> {
+  async transcribe(wavPath: string, speakers: string[] = []): Promise<Segment[]> {
     const base = wavPath.replace(/\.wav$/i, '');
     const jsonPath = `${base}.json`;
     const timeoutMs = whisperTimeoutMs(wavDurationSeconds((await stat(wavPath)).size));
     // On timeout runProcess kills the child and rejects; the WAV stays on disk (it is only discarded after success).
-    const run = await runProcess(this.opts.bin, buildWhisperArgs(this.opts, wavPath, base), { timeoutMs });
+    const prompt = buildWhisperPrompt(this.opts.prompt, this.opts.vocabulary ?? [], speakers);
+    const run = await runProcess(this.opts.bin, buildWhisperArgs({ ...this.opts, prompt }, wavPath, base), { timeoutMs });
     if (run.code !== 0) throw new Error(`whisper-cli exited with code ${run.code}: ${run.stderr.trim().slice(-500)}`);
     try {
       return parseWhisperJson(await readFile(jsonPath, 'utf8'));

@@ -6,3 +6,5 @@ models/
 recordings/
 logs/
 .DS_Store
+vocabulario.txt
+tools/

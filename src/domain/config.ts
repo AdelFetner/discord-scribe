@@ -1,3 +1,6 @@
+import { resolveClaudeAuth, type ClaudeAuth } from './claude-auth.js';
+import { parseVocabulary } from './vocabulary.js';
+
 export interface Config {
   discordToken: string;
   discordAppId: string;
@@ -9,21 +12,29 @@ export interface Config {
   whisperModel: string;
   whisperVadModel: string;
   whisperLanguage: string;
-  /** Initial prompt that biases Whisper towards Castilian punctuation and vocabulary. Empty disables it. */
+  /** Initial prompt that biases Whisper towards rioplatense punctuation and vocabulary. Empty disables it. */
   whisperPrompt: string;
   whisperBeamSize: number;
   /** When false, no transcript text is ever sent to Claude/Anthropic and only the transcript is produced. */
   summaryEnabled: boolean;
   claudeBin: string;
   claudeModel?: string | undefined;
+  claudeAuth: ClaudeAuth;
+  /** Spend cap per `claude` call in API key mode. */
+  claudeMaxBudgetUsd: number;
+  /** Inline team words; the vocabulary file adds to these. */
+  vocabulary: string[];
+  vocabularyFile: string;
+  /** How people address the bot during a meeting. */
+  botName: string;
   recordingsDir: string;
 }
 
-/** Short, well-punctuated peninsular Spanish; also seeds proper nouns Whisper tends to mishear. */
+/** Short, well-punctuated rioplatense Spanish with voseo and the English jargon of a dev team. */
 export const DEFAULT_WHISPER_PROMPT =
-  'Hola, ¿qué tal, tíos? Vale, vamos a empezar la reunión. ¿Habéis visto lo que ha sacado Anthropic? ' +
-  'Claude es una IA muy potente, y Gemini, de Google, también. Os paso el enlace por Discord o por Google Meet, ' +
-  'como prefiráis. ¡Genial! Entonces, vosotros me decís cuándo os viene bien, y quedamos.';
+  'Che, ¿cómo andás? Dale, arrancamos la reunión. Fijate si podés revisar el pull request y después me contás. ' +
+  '¿Vos tenés el deploy listo? Sí, de una, mañana te lo paso por Discord. ¡Buenísimo! ' +
+  'Hablamos de Claude, el repo, el bug, el backend y el frontend.';
 
 export class ConfigError extends Error {
   constructor(readonly problems: string[]) {
@@ -36,6 +47,7 @@ type Env = Record<string, string | undefined>;
 
 /** Beam size (and best-of) for whisper decoding; higher is slower but more accurate. */
 const DEFAULT_WHISPER_BEAM_SIZE = 8;
+const DEFAULT_MAX_BUDGET_USD = 1;
 const SNOWFLAKE = /^\d{15,25}$/;
 
 function read(env: Env, key: string): string | undefined {
@@ -80,6 +92,13 @@ export function loadConfig(env: Env): Config {
     else problems.push('SUMMARY_ENABLED must be true or false');
   }
 
+  const { auth: claudeAuth, problem: authProblem } = resolveClaudeAuth(env);
+  if (authProblem && summaryEnabled) problems.push(authProblem);
+
+  const budgetRaw = read(env, 'CLAUDE_MAX_BUDGET_USD');
+  const claudeMaxBudgetUsd = budgetRaw === undefined ? DEFAULT_MAX_BUDGET_USD : Number(budgetRaw);
+  if (!Number.isFinite(claudeMaxBudgetUsd) || claudeMaxBudgetUsd <= 0) problems.push('CLAUDE_MAX_BUDGET_USD must be a positive number');
+
   if (problems.length > 0) throw new ConfigError(problems);
 
   return {
@@ -97,6 +116,11 @@ export function loadConfig(env: Env): Config {
     summaryEnabled,
     claudeBin: read(env, 'CLAUDE_BIN') ?? 'claude',
     claudeModel: read(env, 'CLAUDE_MODEL'),
+    claudeAuth,
+    claudeMaxBudgetUsd,
+    vocabulary: parseVocabulary(env.WHISPER_VOCABULARY ?? ''),
+    vocabularyFile: read(env, 'VOCABULARY_FILE') ?? 'vocabulario.txt',
+    botName: read(env, 'BOT_NAME') ?? 'bot',
     recordingsDir: read(env, 'RECORDINGS_DIR') ?? 'recordings'
   };
 }

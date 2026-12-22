@@ -45,3 +45,18 @@ jobs:
           grep " gitleaks_${GITLEAKS_VERSION}_linux_x64.tar.gz\$" "gitleaks_${GITLEAKS_VERSION}_checksums.txt" | sha256sum -c -
           tar -xzf "gitleaks_${GITLEAKS_VERSION}_linux_x64.tar.gz" gitleaks
           ./gitleaks git --redact --no-banner --verbose .
+
+  docker:
+    name: Docker image
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - run: docker build -t scribe .
+      - name: The image has its tools and the bot reports a missing configuration
+        run: |
+          docker run --rm scribe whisper-cli --help > /dev/null
+          docker run --rm scribe claude --version
+          docker run --rm scribe 2>&1 | tee out.txt || true
+          grep -q 'DISCORD_TOKEN is required' out.txt

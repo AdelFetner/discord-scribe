@@ -1,0 +1,17 @@
+services:
+  bot:
+    build: .
+    env_file: .env
+    environment:
+      WHISPER_BIN: whisper-cli
+      CLAUDE_BIN: claude
+    volumes:
+      - models:/app/models
+      - ./recordings:/app/recordings
+      - ./vocabulario.txt:/app/vocabulario.txt:ro
+    restart: unless-stopped
+    # Time for an in-progress transcription to finish before the container is killed.
+    stop_grace_period: 3m
+
+volumes:
+  models:

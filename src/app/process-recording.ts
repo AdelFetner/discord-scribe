@@ -1,6 +1,6 @@
 import { formatDateTime } from '../domain/naming.js';
 import { formatNotesSection, mergeTranscript, type Note, type SpeakerTrack } from '../domain/transcript.js';
-import type { ChatNotifier, OutputStore, ProcessResult, Summarizer, Transcriber } from './ports.js';
+import type { ChatNotifier, MeetingMeta, OutputStore, ProcessResult, Summarizer, Transcriber } from './ports.js';
 
 export interface RecordedTrack {
   speaker: string;
@@ -9,6 +9,8 @@ export interface RecordedTrack {
 
 export interface ProcessRecordingInput {
   channelName: string;
+  guildId: string;
+  voiceChannelId: string;
   textChannelId: string;
   startedAt: Date;
   tracks: RecordedTrack[];
@@ -32,17 +34,26 @@ export async function processRecording(deps: ProcessRecordingDeps, input: Proces
   const dir = await deps.output.createRecordingDir(input.startedAt, input.channelName);
   const result: ProcessResult = { channelName: input.channelName, dir, warnings };
 
+  const meta: MeetingMeta = {
+    guildId: input.guildId,
+    voiceChannelId: input.voiceChannelId,
+    channelName: input.channelName,
+    startedAt: input.startedAt.toISOString()
+  };
+  await deps.output.writeFile(dir, 'meta.json', JSON.stringify(meta, null, 2) + '\n');
+
   const notes = input.notes ?? [];
+  const speakers = input.tracks.map((t) => t.speaker);
   const speakerTracks: SpeakerTrack[] = [];
   const transcribed: string[] = [];
   for (const track of input.tracks) {
     try {
-      const segments = await deps.transcriber.transcribe(track.wavPath);
+      const segments = await deps.transcriber.transcribe(track.wavPath, speakers);
       speakerTracks.push({ speaker: track.speaker, segments });
       transcribed.push(track.wavPath);
     } catch (e) {
       log(`Transcription failed for ${track.speaker}`, e);
-      warnings.push(`No se pudo transcribir el audio de ${track.speaker}. Su audio se ha conservado en disco.`);
+      warnings.push(`No se pudo transcribir el audio de ${track.speaker}. Su audio quedó guardado en disco.`);
     }
   }
 
@@ -69,7 +80,7 @@ export async function processRecording(deps: ProcessRecordingDeps, input: Proces
       );
     } catch (e) {
       log('Summarization failed', e);
-      warnings.push(`No se pudo generar el resumen. La transcripción sí se ha guardado.`);
+      warnings.push(`No se pudo generar el resumen. La transcripción sí se guardó.`);
     }
   }
 

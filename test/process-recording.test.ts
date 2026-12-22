@@ -30,6 +30,8 @@ class FakeNotifier implements ChatNotifier {
 
 const input: ProcessRecordingInput = {
   channelName: 'general',
+  guildId: 'g1',
+  voiceChannelId: 'vc-1',
   textChannelId: 'text-1',
   startedAt: new Date(2026, 9, 4, 10, 0, 0),
   tracks: [
@@ -58,6 +60,24 @@ const okSummarizer = (calls: string[] = []): Summarizer => ({
 });
 
 describe('processRecording', () => {
+  it('writes the meeting metadata used to find it later', async () => {
+    const store = new FakeStore();
+    await processRecording({ transcriber: transcriber({}), summarizer: undefined, output: store, notifier: new FakeNotifier() }, input);
+    expect(JSON.parse(store.files.get('/out/general/meta.json')!)).toEqual({
+      guildId: 'g1',
+      voiceChannelId: 'vc-1',
+      channelName: 'general',
+      startedAt: input.startedAt.toISOString()
+    });
+  });
+
+  it('tells the transcriber who was speaking so names are spelled right', async () => {
+    const seen: Array<string[] | undefined> = [];
+    const spy: Transcriber = { transcribe: async (_path, speakers) => (seen.push(speakers), []) };
+    await processRecording({ transcriber: spy, summarizer: undefined, output: new FakeStore(), notifier: new FakeNotifier() }, input);
+    expect(seen).toEqual([['Ana', 'Luis'], ['Ana', 'Luis']]);
+  });
+
   it('transcribes, merges, summarizes, stores, notifies and discards audio', async () => {
     const store = new FakeStore();
     const notifier = new FakeNotifier();

@@ -1,8 +1,8 @@
 import type { Segment } from '../domain/transcript.js';
 
 export interface Transcriber {
-  /** Transcribes one 16 kHz mono WAV file into segments with millisecond offsets. */
-  transcribe(wavPath: string): Promise<Segment[]>;
+  /** Transcribes one 16 kHz mono WAV file into segments. `speakers` are names likely to be said in it. */
+  transcribe(wavPath: string, speakers?: string[]): Promise<Segment[]>;
 }
 
 export interface Summarizer {
@@ -32,4 +32,30 @@ export interface ProcessResult {
 
 export interface ChatNotifier {
   postResult(textChannelId: string, result: ProcessResult): Promise<void>;
+}
+
+/** Written next to each transcript so it can be found again and access can be checked. */
+export interface MeetingMeta {
+  guildId: string;
+  voiceChannelId: string;
+  channelName: string;
+  /** ISO 8601 */
+  startedAt: string;
+}
+
+export interface ArchivedMeeting {
+  channelName: string;
+  startedAt: Date;
+  transcript: string;
+  summary: string | undefined;
+}
+
+export interface MeetingArchive {
+  /** The newest meeting of the server among the voice channels the caller may read. */
+  findLatest(guildId: string, canRead: (voiceChannelId: string) => boolean): Promise<ArchivedMeeting | undefined>;
+}
+
+export interface Assistant {
+  /** Answers a question using only the given meeting. */
+  answer(question: string, meeting: ArchivedMeeting): Promise<string>;
 }

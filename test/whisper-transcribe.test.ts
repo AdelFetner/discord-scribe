@@ -32,6 +32,14 @@ describe('WhisperCliTranscriber.transcribe', () => {
     expect(passed?.timeoutMs).toBe(15 * 60 * 1000);
   });
 
+  it('adds the vocabulary and the speakers to the prompt', async () => {
+    vi.mocked(runProcess).mockResolvedValue({ stdout: '', stderr: '', code: 0 });
+    await writeFile(join(dir, 'a.json'), JSON.stringify({ transcription: [] }));
+    await new WhisperCliTranscriber({ ...options, prompt: 'Che.', vocabulary: ['SLOP'] }).transcribe(wav, ['Ana']);
+    const args = vi.mocked(runProcess).mock.calls[0]![1];
+    expect(args[args.indexOf('--prompt') + 1]).toBe('Che. Ana, SLOP.');
+  });
+
   it('keeps the WAV when whisper times out', async () => {
     vi.mocked(runProcess).mockRejectedValue(new Error('timed out'));
     await expect(new WhisperCliTranscriber(options).transcribe(wav)).rejects.toThrow(/timed out/);

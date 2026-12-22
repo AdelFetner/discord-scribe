@@ -1,0 +1,5 @@
+# Copiá este archivo como vocabulario.txt y poné las palabras que Whisper suele escribir mal:
+# nombres del equipo, proyectos, herramientas. Una por línea o separadas por comas.
+# Las primeras tienen prioridad: solo entran unos 300 caracteres.
+pull request, deploy, merge, commit, rebase
+backend, frontend, endpoint, staging

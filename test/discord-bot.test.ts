@@ -1,7 +1,8 @@
 import { EventEmitter } from 'node:events';
 import { describe, expect, it, vi } from 'vitest';
 import type { Client } from '@projectdysnomia/dysnomia';
-import { DiscordBot, clientOptions, type RecordingHandle, type RecordingParams } from '../src/adapters/discord/discord-bot.js';
+import { DiscordBot, clientOptions, type MeetingQa, type RecordingHandle, type RecordingParams } from '../src/adapters/discord/discord-bot.js';
+import type { ArchivedMeeting } from '../src/app/ports.js';
 import type { Note } from '../src/domain/transcript.js';
 import type { FinishedTrack } from '../src/app/session-recorder.js';
 
@@ -77,7 +78,7 @@ class FakeRecording implements RecordingHandle {
 
 function setup(
   behaviour: ConstructorParameters<typeof FakeRecording>[1] = {},
-  extra: { process?: () => Promise<unknown>; shutdownTimeoutMs?: number; allowedGuildIds?: string[] } = {}
+  extra: { process?: () => Promise<unknown>; shutdownTimeoutMs?: number; allowedGuildIds?: string[]; meetings?: MeetingQa } = {}
 ) {
   const { client, channel } = fakeClient();
   const logs: string[] = [];
@@ -95,6 +96,7 @@ function setup(
       return r;
     },
     createProcessor: () => processed,
+    meetings: extra.meetings,
     log: (m, e) => logs.push(`${m} ${e instanceof Error ? e.message : ''}`),
     shutdownTimeoutMs: extra.shutdownTimeoutMs ?? 1000,
     killChildren
@@ -120,7 +122,7 @@ describe('DiscordBot lifecycle guards', () => {
     await record(s.bot, fakeInteraction().i);
     await tick();
     expect(s.recordings[0]!.stops).toBe(1);
-    expect(s.client.createMessage.mock.calls.map((c) => String((c as unknown[])[1])).join(' ')).toMatch(/movido/);
+    expect(s.client.createMessage.mock.calls.map((c) => String((c as unknown[])[1])).join(' ')).toMatch(/movieron/);
     // The guild is free again.
     const again = fakeInteraction();
     await record(s.bot, again.i);
@@ -359,5 +361,93 @@ describe('command registry', () => {
     const { COMMANDS } = await import('../src/adapters/discord/commands.js');
     const cmd = COMMANDS.find((c) => c.name === 'nota')!;
     expect(cmd.options).toEqual([expect.objectContaining({ name: 'texto', type: 3, required: true, max_length: 1000 })]);
+  });
+});
+
+describe('/preguntar', () => {
+  const meeting: ArchivedMeeting = { channelName: 'general', startedAt: new Date(2026, 9, 4, 10, 0), transcript: 't', summary: 's' };
+
+  function qa(overrides: Partial<{ found: ArchivedMeeting | undefined; answer: () => Promise<string> }> = {}) {
+    const found = 'found' in overrides ? overrides.found : meeting;
+    const readable: boolean[] = [];
+    const questions: string[] = [];
+    const meetings: MeetingQa = {
+      archive: { findLatest: async (_guild, canRead) => (readable.push(canRead('vc-1'), canRead('gone')), found) },
+      assistant: { answer: async (q) => (questions.push(q), overrides.answer ? overrides.answer() : 'Te toca el deploy.') }
+    };
+    return { meetings, readable, questions };
+  }
+
+  function ask(s: ReturnType<typeof setup>, permitted: string[] = ['viewChannel', 'voiceConnect'], question = '¿qué me quedó?') {
+    const guild = s.client.guilds.get(GUILD)!;
+    Object.assign(guild.channels.get('vc-1')!, { permissionsOf: () => ({ has: (p: string) => permitted.includes(p) }) });
+    const followups: Array<{ content: string; flags?: number }> = [];
+    const x = fakeInteraction({ command: 'preguntar' });
+    Object.assign(x.i.data, { options: [{ name: 'pregunta', type: 3, value: question }] });
+    Object.assign(x.i, { createFollowup: vi.fn(async (m: { content: string; flags?: number }) => void followups.push(m)) });
+    return s.bot.handleCommand(x.i as never).then(() => ({ ...x, followups }));
+  }
+
+  it('answers only to the person asking, naming the meeting it used', async () => {
+    const q = qa();
+    const s = setup({}, { meetings: q.meetings });
+    const x = await ask(s);
+    expect(x.i.defer).toHaveBeenCalledWith(64);
+    expect(q.questions).toEqual(['¿qué me quedó?']);
+    expect(x.calls.edit.join(' ')).toMatch(/general[\s\S]*Te toca el deploy/);
+  });
+
+  it('only searches voice channels the member can see and join', async () => {
+    const allowed = qa();
+    await ask(setup({}, { meetings: allowed.meetings }));
+    expect(allowed.readable).toEqual([true, false]);
+
+    const blocked = qa();
+    await ask(setup({}, { meetings: blocked.meetings }), ['viewChannel']);
+    expect(blocked.readable).toEqual([false, false]);
+  });
+
+  it('says so when there is no meeting the member may read', async () => {
+    const q = qa({ found: undefined });
+    const x = await ask(setup({}, { meetings: q.meetings }));
+    expect(x.calls.edit.join(' ')).toMatch(/No encontré ninguna reunión/);
+    expect(q.questions).toEqual([]);
+  });
+
+  it('splits long answers into ephemeral follow-ups', async () => {
+    const q = qa({ answer: async () => 'palabra '.repeat(600) });
+    const x = await ask(setup({}, { meetings: q.meetings }));
+    expect(x.calls.edit[0]!.length).toBeLessThanOrEqual(2000);
+    expect(x.followups.length).toBeGreaterThan(0);
+    expect(x.followups.every((f) => f.flags === 64 && f.content.length <= 2000)).toBe(true);
+  });
+
+  it('refuses a second question from the same server while one is running', async () => {
+    let release!: (v: string) => void;
+    const q = qa({ answer: () => new Promise<string>((r) => (release = r)) });
+    const s = setup({}, { meetings: q.meetings });
+    const first = ask(s);
+    await tick();
+    const second = await ask(s);
+    expect(second.calls.createMessage.join(' ')).toMatch(/Estoy respondiendo otra pregunta/);
+    release('listo');
+    await first;
+    expect(q.questions).toHaveLength(1);
+  });
+
+  it('keeps errors out of the chat and frees the server for the next question', async () => {
+    const q = qa({ answer: async () => { throw new Error('credit balance is too low'); } });
+    const s = setup({}, { meetings: q.meetings });
+    const x = await ask(s);
+    expect(x.calls.edit.join(' ')).toMatch(/No pude responder/);
+    expect(x.calls.edit.join(' ')).not.toMatch(/credit/);
+    expect(s.logs.join('\n')).toMatch(/credit balance/);
+    await ask(s);
+    expect(q.questions).toHaveLength(2);
+  });
+
+  it('explains that it is disabled when summaries are off', async () => {
+    const x = await ask(setup());
+    expect(x.calls.createMessage.join(' ')).toMatch(/desactivad/);
   });
 });

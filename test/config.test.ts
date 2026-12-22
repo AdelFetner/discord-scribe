@@ -20,6 +20,11 @@ describe('loadConfig', () => {
       summaryEnabled: true,
       claudeBin: 'claude',
       claudeModel: undefined,
+      claudeAuth: { mode: 'cli' },
+      claudeMaxBudgetUsd: 1,
+      vocabulary: [],
+      vocabularyFile: 'vocabulario.txt',
+      botName: 'bot',
       recordingsDir: 'recordings'
     });
   });
@@ -82,11 +87,33 @@ describe('loadConfig', () => {
     expect(() => loadConfig({ ...rest, DISCORD_GUILD_ID: 'x' })).toThrow(/ALLOWED_GUILD_IDS must contain only numeric snowflakes/);
   });
 
-  it('ships a Castilian default prompt seeded with domain vocabulary', () => {
-    for (const word of ['Claude', 'IA', 'Discord', 'Anthropic', 'Gemini', 'Google Meet', 'vosotros', 'Vale', 'tío', '¿', '¡']) {
+  it('ships a rioplatense default prompt with voseo and dev vocabulary, leaving room for the team glossary', () => {
+    for (const word of ['Che', 'andás', 'tenés', 'Fijate', 'Dale', 'Claude', 'Discord', 'pull request', 'deploy', '¿', '¡']) {
       expect(DEFAULT_WHISPER_PROMPT).toContain(word);
     }
-    expect(DEFAULT_WHISPER_PROMPT.length).toBeLessThan(700);
+    expect(DEFAULT_WHISPER_PROMPT).not.toMatch(/vosotros|habéis|tíos/);
+    expect(DEFAULT_WHISPER_PROMPT.length).toBeLessThan(450);
+  });
+
+  it('takes the Claude credential from the environment and reports a mode without its variable', () => {
+    expect(loadConfig({ ...base, ANTHROPIC_API_KEY: 'k' }).claudeAuth).toEqual({ mode: 'api-key', secret: 'k' });
+    expect(() => loadConfig({ ...base, CLAUDE_AUTH: 'subscription' })).toThrow(/CLAUDE_CODE_OAUTH_TOKEN/);
+  });
+
+  it('does not require a credential when the summary is disabled', () => {
+    expect(loadConfig({ ...base, CLAUDE_AUTH: 'api-key', SUMMARY_ENABLED: 'false' }).summaryEnabled).toBe(false);
+  });
+
+  it('reads the spend cap per call and rejects invalid values', () => {
+    expect(loadConfig({ ...base, CLAUDE_MAX_BUDGET_USD: '0.25' }).claudeMaxBudgetUsd).toBe(0.25);
+    expect(() => loadConfig({ ...base, CLAUDE_MAX_BUDGET_USD: '0' })).toThrow(/CLAUDE_MAX_BUDGET_USD/);
+    expect(() => loadConfig({ ...base, CLAUDE_MAX_BUDGET_USD: 'mucho' })).toThrow(/CLAUDE_MAX_BUDGET_USD/);
+  });
+
+  it('reads the inline vocabulary and the name the bot answers to', () => {
+    const c = loadConfig({ ...base, WHISPER_VOCABULARY: 'SLOP, Quint', BOT_NAME: ' Pepe ' });
+    expect(c.vocabulary).toEqual(['SLOP', 'Quint']);
+    expect(c.botName).toBe('Pepe');
   });
 
   it('lets WHISPER_PROMPT override the prompt or disable it with an empty value', () => {

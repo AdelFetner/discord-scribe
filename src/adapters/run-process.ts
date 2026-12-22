@@ -82,12 +82,13 @@ export function killRunningProcesses(): number {
 export function runProcess(
   bin: string,
   args: string[],
-  opts: { stdin?: string; cwd?: string; timeoutMs?: number } = {}
+  opts: { stdin?: string; cwd?: string; timeoutMs?: number; env?: NodeJS.ProcessEnv } = {}
 ): Promise<RunResult> {
   return new Promise((resolve, reject) => {
     const plan = buildSpawnPlan(bin, args, { platform: process.platform, env: process.env, isFile });
     const child = spawn(plan.command, plan.args, {
       cwd: opts.cwd,
+      env: opts.env ?? process.env,
       stdio: ['pipe', 'pipe', 'pipe'],
       windowsVerbatimArguments: plan.windowsVerbatimArguments,
       windowsHide: true

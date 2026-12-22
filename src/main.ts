@@ -1,14 +1,16 @@
 import 'dotenv/config';
-import { existsSync, mkdirSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { processRecording } from './app/process-recording.js';
 import { ClaudeCliSummarizer } from './adapters/claude-cli-summarizer.js';
 import { DiscordBot } from './adapters/discord/discord-bot.js';
 import { DiscordChatNotifier } from './adapters/discord/discord-chat-notifier.js';
+import { FilesystemMeetingArchive } from './adapters/filesystem-meeting-archive.js';
 import { FilesystemOutputStore } from './adapters/filesystem-output-store.js';
 import { shutdownSignals } from './adapters/shutdown-signals.js';
 import { WhisperCliTranscriber } from './adapters/whisper-cli-transcriber.js';
 import { ConfigError, loadConfig } from './domain/config.js';
+import { parseVocabulary } from './domain/vocabulary.js';
 
 function log(message: string, error?: unknown): void {
   const line = `${new Date().toISOString()} ${message}`;
@@ -33,11 +35,29 @@ if (!existsSync(vadModel)) log(`VAD model not found at ${vadModel}; transcribing
 const recordingsDir = resolve(config.recordingsDir);
 mkdirSync(recordingsDir, { recursive: true });
 
+const vocabularyFile = resolve(config.vocabularyFile);
+const vocabulary = [...config.vocabulary, ...(existsSync(vocabularyFile) ? parseVocabulary(readFileSync(vocabularyFile, 'utf8')) : [])];
+
+// Run claude from the recordings dir so it never picks up a project's instructions.
+const claude = config.summaryEnabled
+  ? new ClaudeCliSummarizer({
+      bin: config.claudeBin,
+      cwd: recordingsDir,
+      auth: config.claudeAuth,
+      model: config.claudeModel,
+      maxBudgetUsd: config.claudeMaxBudgetUsd,
+      vocabulary,
+      botName: config.botName
+    })
+  : undefined;
+if (claude) log(`Claude authentication: ${config.claudeAuth.mode}; vocabulary: ${vocabulary.length} term(s)`);
+
 const bot = new DiscordBot({
   token: config.discordToken,
   allowedGuildIds: config.allowedGuildIds,
   recordingsDir,
   log,
+  meetings: claude ? { archive: new FilesystemMeetingArchive(recordingsDir), assistant: claude } : undefined,
   createProcessor: (client) => {
     const deps = {
       transcriber: new WhisperCliTranscriber({
@@ -46,10 +66,10 @@ const bot = new DiscordBot({
         vadModel: existsSync(vadModel) ? vadModel : undefined,
         language: config.whisperLanguage,
         prompt: config.whisperPrompt,
-        beamSize: config.whisperBeamSize
+        beamSize: config.whisperBeamSize,
+        vocabulary
       }),
-      // Run claude from the recordings dir so it never picks up a project's instructions.
-      summarizer: config.summaryEnabled ? new ClaudeCliSummarizer(config.claudeBin, recordingsDir, undefined, config.claudeModel) : undefined,
+      summarizer: claude,
       output: new FilesystemOutputStore(recordingsDir),
       notifier: new DiscordChatNotifier(client),
       log

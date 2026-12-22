@@ -2,6 +2,17 @@ import { describe, expect, it } from 'vitest';
 import { buildKillPlan, killProcessTree, killRunningProcesses, runningProcessCount, runProcess } from '../src/adapters/run-process.js';
 
 describe('runProcess', () => {
+  it('runs the child with exactly the given environment', async () => {
+    process.env.SCRIBE_LEAK_PROBE = 'leak';
+    try {
+      const r = await runProcess('node', ['-e', 'process.stdout.write(`${process.env.ONLY}/${process.env.SCRIBE_LEAK_PROBE}`)'], {
+        env: { PATH: process.env.PATH, SystemRoot: process.env.SystemRoot, ONLY: 'this' }
+      });
+      expect(r.stdout).toBe('this/undefined');
+    } finally {
+      delete process.env.SCRIBE_LEAK_PROBE;
+    }
+  });
   it('collects output and exit code', async () => {
     const r = await runProcess('node', ['-e', 'process.stdout.write("hi")']);
     expect(r).toMatchObject({ stdout: 'hi', code: 0 });

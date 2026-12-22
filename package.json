@@ -7,6 +7,7 @@
   "description": "Self-hosted Discord bot that records voice channels per speaker, transcribes locally with whisper.cpp and summarizes with Claude.",
   "scripts": {
     "start": "tsx src/main.ts",
+    "doctor": "tsx src/doctor.ts",
     "prepare": "node scripts/setup-hooks.mjs",
     "download-models": "node scripts/download-models.mjs",
     "test": "vitest run",

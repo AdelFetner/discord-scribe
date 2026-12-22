@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { buildWhisperArgs } from '../src/adapters/whisper-cli-transcriber.js';
-import { buildClaudeArgs, SUMMARY_PROMPT } from '../src/adapters/claude-cli-summarizer.js';
+import { buildAnswerPrompt, buildClaudeArgs, buildSummaryPrompt } from '../src/adapters/claude-cli-summarizer.js';
 
 describe('buildWhisperArgs', () => {
   it('builds a JSON-output invocation with VAD', () => {
@@ -15,7 +15,7 @@ describe('buildWhisperArgs', () => {
 });
 
 describe('buildWhisperArgs quality settings', () => {
-  const opts = { model: 'm.bin', vadModel: 'v.bin', language: 'es', prompt: 'Hola, vosotros.', beamSize: 8 };
+  const opts = { model: 'm.bin', vadModel: 'v.bin', language: 'es', prompt: 'Che, ¿viste?', beamSize: 8 };
   const value = (args: string[], flag: string) => args[args.indexOf(flag) + 1];
 
   it('uses the configured beam size for both beam search and best-of', () => {
@@ -25,7 +25,7 @@ describe('buildWhisperArgs quality settings', () => {
   });
   it('passes the prompt and carries it across windows', () => {
     const args = buildWhisperArgs(opts, 'a.wav', 'a');
-    expect(value(args, '--prompt')).toBe('Hola, vosotros.');
+    expect(value(args, '--prompt')).toBe('Che, ¿viste?');
     expect(args).toContain('--carry-initial-prompt');
   });
   it('omits prompt flags when the prompt is empty', () => {
@@ -44,26 +44,47 @@ describe('buildWhisperArgs quality settings', () => {
 });
 
 describe('buildClaudeArgs', () => {
-  it('runs non-interactively without tools, sessions or user settings', () => {
-    const args = buildClaudeArgs();
+  it('runs non-interactively without tools, MCP servers, sessions or user settings', () => {
+    const args = buildClaudeArgs({ prompt: 'p' });
     expect(args[0]).toBe('-p');
-    expect(args).toEqual(expect.arrayContaining(['--no-session-persistence', '--disable-slash-commands']));
+    expect(args).toEqual(expect.arrayContaining(['--no-session-persistence', '--disable-slash-commands', '--strict-mcp-config']));
     expect(args[args.indexOf('--tools') + 1]).toBe('');
     expect(args[args.indexOf('--setting-sources') + 1]).toBe('');
+    expect(args[args.length - 1]).toBe('p');
   });
-  it('pins the model before the prompt when one is given', () => {
-    const args = buildClaudeArgs('sonnet');
+  it('pins the model and the spend cap before the prompt when given', () => {
+    const args = buildClaudeArgs({ prompt: 'p', model: 'sonnet', maxBudgetUsd: 0.5 });
     expect(args[args.indexOf('--model') + 1]).toBe('sonnet');
-    expect(args.indexOf('--model')).toBeLessThan(args.length - 1);
-    expect(args[args.length - 1]).toBe(SUMMARY_PROMPT);
+    expect(args[args.indexOf('--max-budget-usd') + 1]).toBe('0.5');
+    expect(args[args.length - 1]).toBe('p');
   });
-  it('omits --model when undefined or blank', () => {
-    expect(buildClaudeArgs()).not.toContain('--model');
-    expect(buildClaudeArgs('  ')).not.toContain('--model');
+  it('omits --model and the cap when undefined or blank', () => {
+    const args = buildClaudeArgs({ prompt: 'p', model: '  ' });
+    expect(args).not.toContain('--model');
+    expect(args).not.toContain('--max-budget-usd');
   });
-  it('asks for a Spanish summary with decisions and action items', () => {
-    expect(SUMMARY_PROMPT).toMatch(/español/i);
-    expect(SUMMARY_PROMPT).toMatch(/decisiones/i);
-    expect(SUMMARY_PROMPT).toMatch(/responsable/i);
+});
+
+describe('buildSummaryPrompt', () => {
+  const prompt = buildSummaryPrompt({ botName: 'bot', vocabulary: ['SLOP', 'Quint'] });
+  it('asks for a rioplatense summary with decisions, owned tasks and doubts', () => {
+    for (const part of [/rioplatense/i, /voseo/i, /## Decisiones/, /## Tareas pendientes/, /responsable/i, /## Para confirmar/]) {
+      expect(prompt).toMatch(part);
+    }
+  });
+  it('warns about recognition errors and lists the team vocabulary', () => {
+    expect(prompt).toMatch(/mal transcript/i);
+    expect(prompt).toContain('SLOP, Quint');
+  });
+  it('collects what was asked to the bot by name', () => {
+    expect(buildSummaryPrompt({ botName: 'Pepe', vocabulary: [] })).toMatch(/## Pedidos al bot[\s\S]*Pepe/);
+  });
+});
+
+describe('buildAnswerPrompt', () => {
+  it('limits the answer to the meeting, in voseo', () => {
+    const prompt = buildAnswerPrompt({ vocabulary: [] });
+    expect(prompt).toMatch(/voseo/i);
+    expect(prompt).toMatch(/solo.*reunión/i);
   });
 });

@@ -5,20 +5,20 @@ export const NO_AUDIO_TIMEOUT_MS = 5 * 60 * 1000;
 
 const MESSAGES: Record<Exclude<StopReason, 'no-audio'>, string> = {
   user: 'Grabación detenida.',
-  empty: 'El canal se quedó vacío, así que he detenido la grabación.',
-  disconnected: 'Me han desconectado del canal de voz, así que he detenido la grabación con lo que tenía.',
-  moved: 'Me han movido a otro canal, así que he detenido la grabación.',
+  empty: 'El canal quedó vacío, así que corté la grabación.',
+  disconnected: 'Me desconectaron del canal de voz, así que corté la grabación con lo que tenía.',
+  moved: 'Me movieron a otro canal, así que corté la grabación.',
   encryption:
-    'Por problemas con el cifrado de voz no he podido oír a nadie. Cambia la región del canal de voz e inténtalo de nuevo. Detengo la grabación.',
-  error: 'Perdí la conexión de voz y no pude recuperarla, así que he detenido la grabación con lo que tenía.',
-  storage: 'No he podido escribir el audio en disco, así que he detenido la grabación con lo que tenía.',
-  shutdown: 'El bot se está apagando, así que he detenido la grabación. Intentaré procesarla antes de cerrar.'
+    'Por problemas con el cifrado de voz no pude escuchar a nadie. Cambiá la región del canal de voz y probá de nuevo. Corto la grabación.',
+  error: 'Perdí la conexión de voz y no pude recuperarla, así que corté la grabación con lo que tenía.',
+  storage: 'No pude escribir el audio en disco, así que corté la grabación con lo que tenía.',
+  shutdown: 'El bot se está apagando, así que corté la grabación. Voy a intentar procesarla antes de cerrar.'
 };
 
 /** User-facing (Spanish) explanation of why a recording ended. */
 export function stopMessage(reason: StopReason): string {
   if (reason === 'no-audio') {
-    return `No he recibido audio de nadie en ${Math.round(NO_AUDIO_TIMEOUT_MS / 60000)} minutos, así que he detenido la grabación.`;
+    return `No recibí audio de nadie en ${Math.round(NO_AUDIO_TIMEOUT_MS / 60000)} minutos, así que corté la grabación.`;
   }
   return MESSAGES[reason];
 }
