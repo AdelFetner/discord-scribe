@@ -1,69 +1,72 @@
-# discord-scribe (edición rioplatense)
+# discord-scribe (Rioplatense edition)
 
-Un bot de Discord propio que entra al canal de voz, graba a cada persona por separado, transcribe en tu equipo con
-[whisper.cpp](https://github.com/ggml-org/whisper.cpp) y arma el resumen, las decisiones y las tareas con Claude.
-Después le podés preguntar cosas sobre la reunión.
+A self-hosted Discord bot that joins your voice channel, records each person separately, transcribes on your own machine
+with [whisper.cpp](https://github.com/ggml-org/whisper.cpp) and writes the summary, decisions and tasks with Claude.
+Afterwards you can ask it questions about the meeting.
 
-Es un fork de [Fishb0ness/discord-scribe](https://github.com/Fishb0ness/discord-scribe) (MIT). La grabación y la
-arquitectura vienen de ahí. Acá le sumamos voseo, dos formas de conectar Claude, preguntas sobre las reuniones y Docker.
+It is a fork of [Fishb0ness/discord-scribe](https://github.com/Fishb0ness/discord-scribe) (MIT). The recording and the
+architecture come from there. Here we added Rioplatense Spanish, two ways to connect Claude, questions about
+meetings and Docker.
 
-## Comandos
+**The bot speaks Spanish:** its commands, messages and summaries are in Rioplatense Spanish.
 
-| Comando | Qué hace |
+## Commands
+
+| Command | What it does |
 | --- | --- |
-| `/grabar` | Entra a tu canal de voz, avisa que está grabando y se renombra `[GRABANDO]` |
-| `/nota` | Guarda un link o un comentario con la hora, mientras se graba |
-| `/parar` | Corta, transcribe, resume y publica el resultado en el canal de texto |
-| `/preguntar` | Responde sobre la última reunión grabada, solo a vos (por ejemplo "¿qué me quedó a mí?") |
+| `/grabar` (record) | Joins your voice channel, announces that it is recording and renames itself `[GRABANDO]` |
+| `/nota` (note) | Saves a link or a comment with its timestamp while recording |
+| `/parar` (stop) | Stops, transcribes, summarizes and posts the result in the text channel |
+| `/preguntar` (ask) | Answers questions about the last recorded meeting, visible only to you (for example "¿qué me quedó a mí?", "what's left for me to do?") |
 
-Durante la reunión también podés hablarle: **"che bot, anotá que..."**. Lo que le pidas aparece en la sección
-"Pedidos al bot" del resumen, resuelto si se puede con lo que se dijo. No contesta por voz ni en vivo, lo hace cuando
-termina la grabación.
+You can also talk to it during the meeting: **"che bot, anotá que..."** ("hey bot, note that..."). Whatever you ask for
+shows up in the "Pedidos al bot" (requests to the bot) section of the summary, resolved when the conversation makes that
+possible. It doesn't answer by voice or live, it does so when the recording ends.
 
-## Cómo se conecta a Claude
+## How it connects to Claude
 
-Se elige con `CLAUDE_AUTH` en el `.env`.
+Choose it with `CLAUDE_AUTH` in `.env`.
 
-| `CLAUDE_AUTH` | Variable que usa | Gasta de | Para qué |
+| `CLAUDE_AUTH` | Variable it uses | Spends from | Meant for |
 | --- | --- | --- | --- |
-| `api-key` (recomendado) | `ANTHROPIC_API_KEY` | La API. Max, Ultra y Team traen [créditos mensuales](https://support.claude.com/en/articles/17154008-monthly-api-credits-for-max-ultra-and-team-plans) | El equipo |
-| `subscription` | `CLAUDE_CODE_OAUTH_TOKEN` (`claude setup-token`) | Los límites de la suscripción de quien generó el token | Uso de esa persona |
-| `cli` | ninguna | El login de `claude` que ya tenga la máquina | Probar en tu compu |
+| `api-key` (recommended) | `ANTHROPIC_API_KEY` | The API. Max, Ultra and Team include [monthly credits](https://support.claude.com/en/articles/17154008-monthly-api-credits-for-max-ultra-and-team-plans) | The team |
+| `subscription` | `CLAUDE_CODE_OAUTH_TOKEN` (`claude setup-token`) | The subscription limits of whoever generated the token | That person's own use |
+| `cli` | none | Whatever `claude` login the machine already has | Trying it on your computer |
 
-- En modo `api-key` el bot llama directo a la API. Los créditos incluidos en la suscripción cubren esas llamadas; con
-  la misma key, `claude -p` nos respondió "Credit balance is too low".
-- En los otros dos modos pasa por `claude`, con **una sola** credencial: si tenés la API key y el token cargados, manda
-  el modo que elegiste.
-- Ojo con `subscription`: Anthropic [no permite](https://code.claude.com/docs/en/legal-and-compliance) que otras
-  personas usen las credenciales de tu plan y puede tomar medidas sin aviso. Para un bot que usa todo el equipo va la
+- In `api-key` mode the bot calls the API directly. The credits included in the subscription cover those calls; with the
+  same key, `claude -p` answered us "Credit balance is too low".
+- In the other two modes it goes through `claude`, with **a single** credential: if you have both the API key and the
+  token set, the mode you chose wins.
+- Careful with `subscription`: Anthropic [does not allow](https://code.claude.com/docs/en/legal-and-compliance) other
+  people to use your plan's credentials and may take action without notice. For a bot the whole team uses, go with the
   API key.
-- Claude no tiene herramientas. Cuando pasa por `claude`, además va sin servidores MCP y sin expandir menciones
-  `@archivo`, así que lo que se diga o se pregunte no puede hacerle leer archivos del equipo.
+- Claude has no tools. When it goes through `claude`, it also runs without MCP servers and without expanding `@file`
+  mentions, so nothing said or asked can make it read files from the machine.
 
-## Voseo y palabras del equipo
+## Rioplatense Spanish and team vocabulary
 
-- Whisper arranca con un prompt inicial en rioplatense.
-- Copiá `vocabulario.example.txt` a `vocabulario.txt` y poné nombres, proyectos y jerga. Se usan al transcribir y al
-  resumir. Los nombres de quienes hablan se agregan solos.
-- El resumen sabe que la transcripción puede venir con errores, los interpreta por contexto y lista lo dudoso en
-  "Para confirmar".
+- Whisper starts with an initial prompt in Rioplatense Spanish.
+- Copy `vocabulario.example.txt` to `vocabulario.txt` and add names, projects and jargon. They are used when transcribing
+  and when summarizing. The names of the people speaking are added automatically.
+- The summary knows the transcript may contain errors, interprets them from context and lists anything doubtful under
+  "Para confirmar" (to confirm).
 
-## Instalación
+## Installation
 
-Necesitás Node 22 o más, git y `whisper-cli`. Para los modos `subscription` y `cli` también
+You need Node 22 or later, git and `whisper-cli`. For the `subscription` and `cli` modes you also need
 [Claude Code](https://code.claude.com/docs) (`claude`).
 
 ```sh
 git clone https://github.com/AdelFetner/discord-scribe && cd discord-scribe
 npm install
-npm run download-models          # large-v3 (3 GB) + detector de voz
-cp .env.example .env             # en Windows: copy .env.example .env
+npm run download-models          # large-v3 (3 GB) + voice detector
+cp .env.example .env             # on Windows: copy .env.example .env
 ```
 
-Completá el `.env` (ver abajo) y chequeá todo antes de la primera reunión:
+Fill in `.env` (see below) and check everything before the first meeting:
 
 ```sh
-npm run doctor                   # revisa config, whisper, modelos, Claude y Discord, y te da el link para agregar el bot
+npm run doctor                   # checks config, whisper, models, Claude and Discord, and gives you the link to add the bot
 npm start
 ```
 
@@ -71,93 +74,94 @@ npm start
 
 - **macOS:** `brew install whisper-cpp`
 - **Linux:** `git clone https://github.com/ggml-org/whisper.cpp && cd whisper.cpp && cmake -B build && cmake --build build -j`
-- **Windows con GPU AMD o NVIDIA (Vulkan):** instalá el [Vulkan SDK](https://vulkan.lunarg.com/sdk/home), CMake y un
-  compilador, y corré:
+- **Windows with an AMD or NVIDIA GPU (Vulkan):** install the [Vulkan SDK](https://vulkan.lunarg.com/sdk/home), CMake and
+  a compiler, and run:
   ```sh
   git clone https://github.com/ggml-org/whisper.cpp && cd whisper.cpp
   cmake -B build -G Ninja -DCMAKE_BUILD_TYPE=Release -DGGML_VULKAN=ON -DBUILD_SHARED_LIBS=OFF -DCMAKE_EXE_LINKER_FLAGS=-static
   cmake --build build --target whisper-cli
   ```
-  Copiá `build/bin/whisper-cli.exe` a `tools/` y poné `WHISPER_BIN=tools/whisper-cli.exe`. Si la compilación falla con
-  el código `0xc0000139`, hay un `libstdc++` de otro programa primero en el `PATH` (le pasa a Git Bash): poné adelante
-  la carpeta `bin` de tu compilador.
-- **Windows sin GPU:** bajá `whisper-bin-x64.zip` de las [releases](https://github.com/ggml-org/whisper.cpp/releases).
+  Copy `build/bin/whisper-cli.exe` to `tools/` and set `WHISPER_BIN=tools/whisper-cli.exe`. If the build fails with code
+  `0xc0000139`, another program's `libstdc++` comes first in `PATH` (it happens with Git Bash): put your compiler's `bin`
+  folder first.
+- **Windows without a GPU:** download `whisper-bin-x64.zip` from the [releases](https://github.com/ggml-org/whisper.cpp/releases).
 
-Sin GPU, large-v3 es lento. Usá `npm run download-models -- --turbo` y `WHISPER_MODEL=models/ggml-large-v3-turbo.bin`.
+Without a GPU, large-v3 is slow. Use `npm run download-models -- --turbo` and `WHISPER_MODEL=models/ggml-large-v3-turbo.bin`.
 
-### Con Docker (para un servidor)
+### With Docker (for a server)
 
-Trae Node, Claude Code y whisper.cpp compilado para CPU. Sirve con `CLAUDE_AUTH=api-key` o `subscription`.
+It ships Node, Claude Code and whisper.cpp built for CPU. It works with `CLAUDE_AUTH=api-key` or `subscription`.
 
 ```sh
-cp .env.example .env && cp vocabulario.example.txt vocabulario.txt    # y completá el .env
-mkdir -p recordings && sudo chown 1000:1000 recordings                # en Linux: el bot corre con el usuario 1000
+cp .env.example .env && cp vocabulario.example.txt vocabulario.txt    # and fill in .env
+mkdir -p recordings && sudo chown 1000:1000 recordings                # on Linux: the bot runs as user 1000
 docker compose build
 docker compose run --rm bot npm run download-models -- --turbo
-# en .env: WHISPER_MODEL=models/ggml-large-v3-turbo.bin
+# in .env: WHISPER_MODEL=models/ggml-large-v3-turbo.bin
 docker compose run --rm bot npm run doctor
 docker compose up -d
 ```
 
-## Crear la aplicación en Discord
+## Creating the Discord application
 
-1. En el [Developer Portal](https://discord.com/developers/applications) creá una **New Application**.
-2. Copiá el **Application ID** en `DISCORD_APP_ID`.
-3. En **Installation** dejá solo **Guild Install**, y en "Install Link" elegí **None**.
-4. En **Bot**: desactivá **Public Bot**, tocá **Reset Token** y copialo en `DISCORD_TOKEN`. Los tres *Privileged
-   Gateway Intents* van apagados.
-5. En Discord activá el Modo desarrollador (Ajustes > Avanzado), clic derecho en tu servidor > **Copiar ID**, y pegalo
-   en `ALLOWED_GUILD_IDS`.
-6. `npm run doctor` te imprime el link para agregar el bot con los permisos justos (ver canales, mandar mensajes,
-   adjuntar archivos, conectarse y cambiarse el apodo).
+1. In the [Developer Portal](https://discord.com/developers/applications), create a **New Application**.
+2. Copy the **Application ID** into `DISCORD_APP_ID`.
+3. Under **Installation**, leave only **Guild Install**, and in "Install Link" choose **None**.
+4. Under **Bot**: turn off **Public Bot**, click **Reset Token** and copy it into `DISCORD_TOKEN`. The three *Privileged
+   Gateway Intents* stay off.
+5. In Discord, turn on Developer Mode (Settings > Advanced), right-click your server > **Copy Server ID**, and paste it
+   into `ALLOWED_GUILD_IDS`.
+6. `npm run doctor` prints the link to add the bot with just the permissions it needs (view channels, send messages,
+   attach files, connect and change its nickname).
 
-Para limitar quién puede grabar o preguntar: Ajustes del servidor > Integraciones > (tu bot).
+To limit who can record or ask: Server Settings > Integrations > (your bot).
 
-## Configuración
+## Configuration
 
-Todas las opciones están comentadas en [`.env.example`](.env.example).
+Every option is commented in [`.env.example`](.env.example).
 
-## Privacidad
+## Privacy
 
-- El audio no sale de tu equipo y se borra apenas se transcribe (si algo falla, queda en `recordings/.work/`).
-- El **texto** de la transcripción va a Anthropic para resumir y responder. Con `SUMMARY_ENABLED=false` no sale nada y
-  `/preguntar` queda desactivado.
-- `/preguntar` solo busca en canales de voz que puedas ver y en los que puedas entrar, y la respuesta la ves vos.
-- El resumen se publica en el canal de texto donde se usó `/grabar`. Elegilo sabiendo quién lo lee.
-- Avisá que estás grabando. El bot lo anuncia, el consentimiento es cosa tuya.
+- The audio never leaves your machine and is deleted as soon as it is transcribed (if something fails, it stays in
+  `recordings/.work/`).
+- The transcript **text** goes to Anthropic for summarizing and answering. With `SUMMARY_ENABLED=false` nothing goes out
+  and `/preguntar` is disabled.
+- `/preguntar` only searches voice channels you can see and join, and only you see the answer.
+- The summary is posted in the text channel where `/grabar` was used. Pick it knowing who reads it.
+- Tell people you are recording. The bot announces it, getting consent is up to you.
 
-## Salida
+## Output
 
 ```
 recordings/2026-12-22_1500-general/
-  meta.json       # servidor, canal y hora (lo usa /preguntar)
-  transcript.md   # [mm:ss] **Nombre**: texto
-  summary.md      # resumen, decisiones, tareas, pedidos al bot, cosas para confirmar
+  meta.json       # server, channel and time (used by /preguntar)
+  transcript.md   # [mm:ss] **Name**: text
+  summary.md      # summary, decisions, tasks, requests to the bot, things to confirm
 ```
 
-## Correrlo como servicio
+## Running it as a service
 
-`scripts/install-service-linux.sh`, `scripts/install-service-macos.sh` o `scripts\install-service-windows.ps1`
-(cada uno tiene su `uninstall-...`). Con `--dry-run` (`-DryRun` en Windows) muestran qué harían.
+`scripts/install-service-linux.sh`, `scripts/install-service-macos.sh` or `scripts\install-service-windows.ps1`
+(each one has its `uninstall-...`). With `--dry-run` (`-DryRun` on Windows) they show what they would do.
 
-## Si algo no anda
+## Troubleshooting
 
-- **Los comandos no aparecen:** fijate que el log diga `Registered slash commands in guild ...` y que el ID del servidor esté bien.
-- **El bot se va solo del servidor:** ese ID no está en `ALLOWED_GUILD_IDS`.
-- **La transcripción sale llena de "Gracias.":** falta el modelo detector de voz, corré `npm run download-models`.
-- **No hay resumen:** `npm run doctor` te dice si el problema es la credencial.
-- **"Your credit balance is too low" en el log:** se terminaron los créditos de API del mes.
+- **The commands don't show up:** check that the log says `Registered slash commands in guild ...` and that the server ID is right.
+- **The bot leaves the server on its own:** that ID is not in `ALLOWED_GUILD_IDS`.
+- **The transcript is full of "Gracias.":** the voice detector model is missing, run `npm run download-models`.
+- **There is no summary:** `npm run doctor` tells you whether the credential is the problem.
+- **"Your credit balance is too low" in the log:** this month's API credits ran out.
 
-## Desarrollo
+## Development
 
 ```sh
 npm test
 npm run typecheck
 ```
 
-La recepción de voz en Discord no es oficial y se puede romper cuando cambien el protocolo (DAVE). Si pasa, hay que
-actualizar Dysnomia y Davey.
+Receiving voice on Discord is not official and may break when they change the protocol (DAVE). If that happens, update
+Dysnomia and Davey.
 
-## Licencia
+## License
 
 [MIT](LICENSE)
